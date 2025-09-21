@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>☠️ KAIRO TOOLS ☠️</title>
+<style>
+  :root{
+    --bg:#000;
+    --green:#0f0;
+    --red:#ff4444;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;
+    font-family:"Courier New", monospace;
+    background:var(--bg);
+    color:var(--green);
+    min-height:100vh;
+    overflow-x:hidden;
+  }
+
+  /* Matrix canvas */
+  canvas#matrix{
+    position:fixed; inset:0; width:100%; height:100%; z-index:-1; background:#000;
+    transition: filter .36s ease;
+  }
+  canvas.blurred{ filter: blur(4px) brightness(.6); }
+
+  /* center search initially */
+  .startWrapper{
+    display:flex; align-items:center; justify-content:center; min-height:100vh; padding:24px; transition:all .5s ease;
+  }
+  .searchBox{
+    width:100%; max-width:640px; padding:20px; border-radius:12px;
+    background:rgba(0,0,0,0.88); border:1px solid rgba(15,255,15,0.06);
+    text-align:center;
+  }
+  .searchBox h2{ margin:0 0 12px; color:var(--green); font-size:22px; }
+
+  .searchBar{ display:flex; flex-direction:column; gap:12px; align-items:center; }
+  .searchBar input{
+    width:100%; padding:12px 14px; border-radius:8px; border:2px solid rgba(15,255,15,0.08);
+    background:#0b0b0b; color:var(--green); font-size:15px; text-align:center;
+  }
+  .btnGroup{ display:flex; gap:10px; width:100%; justify-content:center; }
+  .btnGroup button{
+    flex:1; padding:10px 12px; border-radius:8px; background:#050505; color:var(--green);
+    border:2px solid rgba(15,255,15,0.12); cursor:pointer; font-weight:700;
+  }
+  .btnGroup button:hover{ box-shadow:0 0 12px rgba(15,255,15,0.06); }
+
+  /* result area */
+  #result { margin:20px auto; max-width:640px; display:none; padding:0 12px; }
+  .resultWrapper{ position:relative; margin:14px 0; border-radius:12px; background:rgba(0,0,0,0.95); overflow:hidden; border:1px solid rgba(255,255,255,0.03); }
+  .resultWrapper::before{
+    content:""; position:absolute; inset:0; border-radius:12px; padding:2px;
+    background:linear-gradient(45deg,#ff0000,#00ff7a,#00d1ff,#ff0000);
+    background-size:400% 400%;
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite:xor; mask-composite:exclude;
+    animation: neon 6s linear infinite; pointer-events:none; z-index:0;
+  }
+  .resultWrapper::after{
+    content:""; position:absolute; inset:-5px; border-radius:14px;
+    background:linear-gradient(45deg,#ff0000,#00ff7a,#00d1ff,#ff0000);
+    background-size:400% 400%; filter:blur(18px); opacity:.5; animation: neon 6s linear infinite; z-index:0;
+  }
+  @keyframes neon{0%{background-position:0% 50%}100%{background-position:400% 50%}}
+
+  .resultHeading{ position:relative; z-index:1; padding:10px; background:#0b0b0b; display:flex; justify-content:space-between; align-items:center; color:var(--green); font-weight:700; }
+  .resultHeading button{ background:transparent; border:none; color:#ff6b6b; cursor:pointer; font-weight:700; }
+
+  .resultContent{ position:relative; z-index:1; max-height:0; overflow:hidden; transition:max-height .36s ease,padding .28s ease; padding:0 12px; }
+  .resultContent.open{ max-height:900px; padding:12px; }
+
+  .section{ background:#111; padding:10px; margin:8px 0; border-radius:8px; border-left:3px solid var(--green); }
+  .section h3{ margin:0 0 6px; color:var(--green); font-size:13px; }
+  .section p{ margin:0; color:#fff; font-size:14px; word-break:break-word; }
+
+  .actionRow{ display:flex; gap:10px; justify-content:center; padding:12px; z-index:1; position:relative; }
+  .actionRow button{ padding:8px 12px; border-radius:8px; background:transparent; border:1px solid rgba(255,255,255,0.04); color:var(--green); cursor:pointer; font-weight:700; }
+
+  /* LOCK overlay (always show until correct pin) */
+  .lockOverlay{
+    position:fixed; inset:0; z-index:60; display:flex; align-items:center; justify-content:center;
+    background:linear-gradient(180deg, rgba(0,0,0,0.95), rgba(0,0,0,0.98));
+    backdrop-filter: blur(6px);
+  }
+  .lockCard{
+    width:100%; max-width:420px; border-radius:12px; padding:20px; text-align:center;
+    background:rgba(255,255,255,0.02); border:1px solid rgba(255,255,255,0.04); box-shadow:0 30px 80px rgba(0,0,0,0.8);
+  }
+  .lockTitle{ font-size:18px; color:var(--green); margin-bottom:8px; font-weight:800; }
+  .pinRow{ display:flex; gap:10px; justify-content:center; margin:12px 0; }
+  .dot{ width:14px; height:14px; border-radius:50%; background:rgba(255,255,255,0.06); box-shadow:inset 0 -2px 0 rgba(0,0,0,0.4); }
+  .dot.filled{ background:var(--green); box-shadow:0 0 8px rgba(15,255,15,0.12); }
+  .pad{ display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-top:12px; }
+  .kkey{ padding:14px 0; border-radius:8px; background:rgba(255,255,255,0.02); color:var(--green); font-weight:700; cursor:pointer; border:1px solid rgba(255,255,255,0.03); user-select:none; }
+  .kkey.clear{ color:#60a5fa; }
+  .kkey.del{ color:var(--red); }
+  .tip{ margin-top:10px; color:#93a6b1; font-size:13px; }
+
+  @media(max-width:520px){
+    .searchBox{ padding:16px; }
+    .kkey{ padding:12px 0; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Matrix backdrop -->
+<canvas id="matrix"></canvas>
+
+<!-- LOCK overlay (always shown until PIN entered) -->
+<div class="lockOverlay" id="lockOverlay" role="dialog" aria-modal="true">
+  <div class="lockCard">
+    <div class="lockTitle">☠️ KAIRO TOOLS — Enter PIN to unlock</div>
+    <div style="color:#9fb2c5; margin-bottom:8px;">Authorized access only</div>
+
+    <div class="pinRow" id="pinRow">
+      <div class="dot" id="d0"></div>
+      <div class="dot" id="d1"></div>
+      <div class="dot" id="d2"></div>
+      <div class="dot" id="d3"></div>
+    </div>
+
+    <div class="pad" role="application" aria-label="keypad">
+      <div class="kkey" data-k="1">1</div>
+      <div class="kkey" data-k="2">2</div>
+      <div class="kkey" data-k="3">3</div>
+
+      <div class="kkey" data-k="4">4</div>
+      <div class="kkey" data-k="5">5</div>
+      <div class="kkey" data-k="6">6</div>
+
+      <div class="kkey" data-k="7">7</div>
+      <div class="kkey" data-k="8">8</div>
+      <div class="kkey" data-k="9">9</div>
+
+      <div class="kkey clear" data-k="clear">Clear</div>
+      <div class="kkey" data-k="0">0</div>
+      <div class="kkey del" data-k="del">⌫</div>
+    </div>
+
+    <div class="tip">Welcome to ☠️KAIRO TOOLS☠️  PIN: <b>SECRET</b></div>
+MADE BY @YX_CB (𝐊𝐀𝐈𝐑𝐎 #𝐔𝐍𝐃𝐄𝐅𝐄𝐀𝐓𝐄𝐃) </div>
+</div>
+
+<!-- Main UI (hidden until unlocked) -->
+<div class="startWrapper" id="startWrapper" aria-hidden="true">
+  <div class="searchBox" id="searchBox">
+    <h2>☠️ KAIRO TOOLS ☠️</h2>
+    <div class="searchBar">
+      <input id="num" type="tel" maxlength="10" placeholder="Enter 10-digit number (6-9)" aria-label="phone">
+      <div class="btnGroup">
+        <button id="btn">SEARCH</button>
+        <button id="clear">CLEAR</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="result" aria-live="polite"></div>
+
+<script>
+/* ===== MATRIX BACKGROUND ===== */
+const canvas = document.getElementById('matrix');
+const ctx = canvas.getContext('2d');
+
+function resizeCanvas(){ canvas.width = innerWidth; canvas.height = innerHeight; initDrops(); }
+window.addEventListener('resize', resizeCanvas);
+
+let fontSize = 14;
+let columns = 0;
+let drops = [];
+function initDrops(){
+  fontSize = 14;
+  columns = Math.floor(canvas.width / fontSize) || 1;
+  drops = new Array(columns).fill(1);
+}
+resizeCanvas();
+
+function draw(){
+  ctx.fillStyle = "rgba(0,0,0,0.11)";
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.fillStyle = "#0f0";
+  ctx.font = fontSize + "px monospace";
+  for(let i=0;i<drops.length;i++){
+    const text = Math.random() > 0.5 ? "0" : "1";
+    ctx.fillText(text, i * fontSize, drops[i] * fontSize);
+    if(drops[i] * fontSize > canvas.height && Math.random() > 0.98) drops[i] = 0;
+    drops[i]++;
+  }
+}
+const matrixInterval = setInterval(draw, 45);
+
+/* ===== PIN LOCK (always required; no persistence) ===== */
+const CORRECT_PIN = '4056'; // change here if needed
+let pin = '';
+const dots = [document.getElementById('d0'), document.getElementById('d1'), document.getElementById('d2'), document.getElementById('d3')];
+const kkeys = Array.from(document.querySelectorAll('.kkey'));
+const lockOverlay = document.getElementById('lockOverlay');
+const startWrapper = document.getElementById('startWrapper');
+const searchBox = document.getElementById('searchBox');
+const resultDiv = document.getElementById('result');
+const canvasEl = document.getElementById('matrix');
+
+function updateDots(){
+  for(let i=0;i<4;i++){
+    if(i < pin.length) dots[i].classList.add('filled'); else dots[i].classList.remove('filled');
+  }
+}
+
+function wrongPin(){
+  // quick red flash
+  dots.forEach(d => d.style.background = 'rgba(255,68,68,0.95)');
+  setTimeout(()=>{ dots.forEach(d => d.style.background = ''); pin=''; updateDots(); }, 600);
+}
+
+function unlockUI(){
+  lockOverlay.style.display = 'none';
+  startWrapper.setAttribute('aria-hidden','false');
+  // ensure canvas not blurred initially
+  canvasEl.classList.remove('blurred');
+  pin = ''; updateDots();
+}
+
+/* keypad clicks */
+kkeys.forEach(k=>{
+  k.addEventListener('click', ()=>{
+    const v = k.getAttribute('data-k');
+    if(v === 'clear'){ pin=''; updateDots(); return; }
+    if(v === 'del'){ pin = pin.slice(0,-1); updateDots(); return; }
+    if(pin.length >= 4) return;
+    pin += v; updateDots();
+    if(pin.length === 4){
+      if(pin === CORRECT_PIN) unlockUI(); else wrongPin();
+    }
+  });
+});
+
+/* keyboard input for PIN */
+window.addEventListener('keydown', (e)=>{
+  // if overlay hidden, ignore pin typing
+  if(lockOverlay.style.display === 'none') return;
+  if(e.key >= '0' && e.key <= '9'){
+    if(pin.length >= 4) return;
+    pin += e.key; updateDots();
+    if(pin.length === 4){ if(pin === CORRECT_PIN) unlockUI(); else wrongPin(); }
+  } else if(e.key === 'Backspace'){ pin = pin.slice(0,-1); updateDots(); }
+  else if(e.key === 'Escape'){ pin=''; updateDots(); }
+});
+
+/* ===== APP: search + fetch (no downloads) ===== */
+const API_URL = "http://osintx.info/API/krobetahack.php";
+const API_KEY = "P6NW6D1";
+const PROXY = "https://api.allorigins.win/get?url="; // proxy for CORS
+
+const icons = { mobile:'📱', name:'🧑', father_name:'👨', address:'🏠', alt_mobile:'📞', id_number:'🆔', email:'✉️' };
+const labels = { mobile:'Mobile', name:'Name', father_name:'Father Name', address:'Address', alt_mobile:'Alternate Mobile', id_number:'ID Number', email:'Email' };
+
+const btn = document.getElementById('btn');
+const clearBtn = document.getElementById('clear');
+const numEl = document.getElementById('num');
+
+function escapeHtml(s){ return String(s||'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch])); }
+
+async function performSearch(){
+  const num = (numEl.value||'').trim().replace(/\D/g,'');
+  if(!/^[6-9]\d{9}$/.test(num)){ alert('Enter valid 10-digit number starting with 6-9'); return; }
+
+  // make search box sticky and show results area
+  startWrapper.classList.remove('startWrapper');
+  searchBox.classList.add('header');
+
+  resultDiv.style.display = 'block';
+  canvasEl.classList.add('blurred'); // blur background for readability
+  resultDiv.innerHTML = '<div style="text-align:center;color:var(--green);padding:10px">⏳ Querying...</div>';
+
+  try{
+    const res = await fetch(PROXY + encodeURIComponent(`${API_URL}?key=${API_KEY}&type=mobile&term=${num}`), { cache:'no-store' });
+    const wrapped = await res.json();
+    let data;
+    try{ data = JSON.parse(wrapped.contents); } catch(e){ data = wrapped.contents; }
+
+    resultDiv.innerHTML = '';
+    const entries = Array.isArray(data) ? data : [data];
+
+    entries.forEach((entry, idx) => {
+      const wrapper = document.createElement('div'); wrapper.className = 'resultWrapper';
+      const heading = document.createElement('div'); heading.className = 'resultHeading';
+      heading.innerHTML = `☠️ Result #${idx+1} <button class="toggleBtn">Show</button>`;
+
+      const content = document.createElement('div'); content.className = 'resultContent';
+      let entryText = '';
+
+      if(entry && typeof entry === 'object'){
+        Object.keys(entry).forEach(key=>{
+          if(!entry[key]) return;
+          const sec = document.createElement('div'); sec.className = 'section';
+          sec.innerHTML = `<h3>${icons[key]||'ℹ️'} ${escapeHtml(labels[key]||key)}</h3><p>${escapeHtml(entry[key])}</p>`;
+          content.appendChild(sec);
+          entryText += `${labels[key]||key}: ${entry[key]}\n`;
+        });
+      } else {
+        const sec = document.createElement('div'); sec.className = 'section';
+        sec.innerHTML = `<h3>📝 RAW</h3><p>${escapeHtml(String(entry))}</p>`;
+        content.appendChild(sec);
+        entryText += `RAW: ${entry}\n`;
+      }
+
+      heading.querySelector('.toggleBtn').addEventListener('click', ()=>{
+        content.classList.toggle('open');
+        heading.querySelector('.toggleBtn').textContent = content.classList.contains('open') ? 'Hide' : 'Show';
+      });
+
+      wrapper.appendChild(heading);
+      wrapper.appendChild(content);
+      resultDiv.appendChild(wrapper);
+
+      // small copy button for each result
+      const actionRow = document.createElement('div'); actionRow.className = 'actionRow';
+      const copyBtn = document.createElement('button'); copyBtn.textContent = '📋 Copy';
+      copyBtn.addEventListener('click', ()=> {
+        navigator.clipboard.writeText(entryText).then(()=>{ copyBtn.textContent = '✅ Copied'; setTimeout(()=>copyBtn.textContent='📋 Copy',1200); }).catch(()=>{ copyBtn.textContent='✖'; setTimeout(()=>copyBtn.textContent='📋 Copy',1200); });
+      });
+      actionRow.appendChild(copyBtn);
+      wrapper.appendChild(actionRow);
+    });
+
+  } catch(err){
+    console.error('Fetch error', err);
+    resultDiv.innerHTML = '<div style="text-align:center;color:var(--red);padding:12px">⚠️ Error fetching API</div>';
+  }
+}
+
+/* events */
+btn.addEventListener('click', performSearch);
+numEl.addEventListener('keydown', (e)=>{ if(e.key === 'Enter') performSearch(); });
+
+clearBtn.addEventListener('click', ()=>{
+  numEl.value = '';
+  resultDiv.style.display = 'none';
+  resultDiv.innerHTML = '';
+  canvasEl.classList.remove('blurred');
+});
+
+/* ensure matrix keeps running after resize */
+window.addEventListener('resize', ()=> { canvas.width = innerWidth; canvas.height = innerHeight; initDrops(); });
+
+</script>
+</body>
+</html>
